@@ -4,211 +4,119 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="author" content="bazilik">
-<title>Discord Checker — by bazilik</title>
+<title>Discord checker</title>
 <style>
-  :root{
-    --bg:#080b10; --panel:#0e141c; --panel2:#121a24; --line:#1c2836;
-    --txt:#c9d6e2; --dim:#64798d; --acc:#22d3ee;
-    --ok:#34d399; --bad:#f87171; --warn:#fbbf24;
-    --mono:ui-monospace,SFMono-Regular,"JetBrains Mono",Consolas,monospace;
-  }
   *{box-sizing:border-box}
-  html,body{margin:0;background:#05080b}
-  body{color:var(--txt);font-family:var(--mono);font-size:13px;line-height:1.45;padding:18px 14px 40px}
-  ::selection{background:#22d3ee44}
-  .shell{max-width:1080px;margin:0 auto}
-  h1{font-size:17px;margin:0;letter-spacing:.14em;color:#eaf6ff;font-weight:700}
-  h1 b{color:var(--acc)}
-  .sub{color:var(--dim);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;margin-top:3px}
-  header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:13px}
-  .pill{font-size:10px;letter-spacing:.1em;padding:3px 9px;border-radius:20px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
-  .pill.on{color:var(--ok);border-color:#1d4f3c;background:#0b1a14}
-  .pill.off{color:var(--bad);border-color:#4f1d1d;background:#1a0b0b}
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-  @media(max-width:700px){.grid{grid-template-columns:1fr}}
-  .panel{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:13px}
-  .panel h2{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--acc);margin:0 0 10px;font-weight:600;display:flex;justify-content:space-between;align-items:center}
-  label{display:block;font-size:10px;letter-spacing:.11em;text-transform:uppercase;color:var(--dim);margin:9px 0 4px}
-  input,select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:7px 8px;font-family:var(--mono);font-size:12px;outline:none}
-  input:focus,select:focus,textarea:focus{border-color:#2a6a80;box-shadow:0 0 0 2px #22d3ee18}
-  textarea{resize:vertical;min-height:78px}
-  .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
-  .seg{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
-  .seg button{flex:1;min-width:0;background:var(--panel2);border:1px solid var(--line);color:var(--dim);padding:7px 6px;border-radius:6px;cursor:pointer;font-family:var(--mono);font-size:11px;letter-spacing:.04em;transition:.12s}
-  .seg button:hover{border-color:#2a4a5c;color:var(--txt)}
-  .seg button.act{background:#0c2630;border-color:var(--acc);color:var(--acc);font-weight:600}
-  .btn{background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:9px 12px;border-radius:7px;cursor:pointer;font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;text-transform:uppercase;transition:.12s}
-  .btn:hover{border-color:#2a4a5c}
-  .btn:disabled{opacity:.4;cursor:not-allowed}
-  .btn.p{background:linear-gradient(180deg,#0f3a47,#0a2733);border-color:#1d6d84;color:#bff3ff;font-weight:700}
-  .btn.p:hover{border-color:var(--acc);box-shadow:0 0 18px -6px #22d3ee66}
-  .btn.stop{color:#ffd9d9;border-color:#5a2626;background:#1d0f0f}
-  .btn.sm{padding:6px 9px;font-size:10px}
-  .ctrl{display:flex;gap:8px;margin-top:11px}
-  .ctrl .btn{flex:1}
-  .bar{height:7px;background:#0a1017;border:1px solid var(--line);border-radius:20px;overflow:hidden;margin:10px 0 8px}
-  .bar > i{display:block;height:100%;width:0;background:linear-gradient(90deg,#0e7490,var(--acc));transition:width .25s}
-  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:8px}
-  .stat{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px;text-align:center}
-  .stat b{display:block;font-size:14px;color:#eaf6ff}
-  .stat span{font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
-  .stat.ok b{color:var(--ok)} .stat.bad b{color:var(--bad)} .stat.warn b{color:var(--warn)}
-  .meta{display:flex;justify-content:space-between;font-size:10.5px;color:var(--dim)}
-  .log{height:140px;overflow:auto;background:#060a0e;border:1px solid var(--line);border-radius:7px;padding:7px;font-size:11.5px;margin-top:9px}
-  .log div{white-space:pre;padding:1px 0;border-bottom:1px solid #0d141b}
-  .log .f{color:var(--ok)} .log .t{color:var(--dim)} .log .e{color:var(--bad)} .log .w{color:var(--warn)}
-  .tabs{display:flex;gap:6px;margin-bottom:9px;flex-wrap:wrap}
-  .tabs button{background:var(--bg);border:1px solid var(--line);color:var(--dim);padding:5px 10px;border-radius:20px;cursor:pointer;font-family:var(--mono);font-size:10.5px}
-  .tabs button.act{border-color:var(--acc);color:var(--acc)}
-  table{width:100%;border-collapse:collapse;font-size:11.5px}
-  th{text-align:left;font-size:9px;letter-spacing:.13em;text-transform:uppercase;color:var(--dim);border-bottom:1px solid var(--line);padding:5px 4px;font-weight:600}
-  td{padding:5px 4px;border-bottom:1px solid #0e151d;word-break:break-all}
-  tr.g td:nth-child(2){color:var(--ok)} tr.w td:nth-child(2){color:var(--warn)} tr.t td:nth-child(2){color:var(--dim)}
-  .tw{max-height:250px;overflow:auto;border:1px solid var(--line);border-radius:7px}
-  .res-ctrl{display:flex;gap:7px;margin-top:9px;flex-wrap:wrap}
-  .hint{font-size:10.5px;color:var(--dim);margin-top:7px;line-height:1.5}
-  .hint b{color:var(--warn);font-weight:600}
-  .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--dim);margin-right:5px;vertical-align:middle}
-  .dot.g{background:var(--ok)} .dot.r{background:var(--bad)}
-  .ptest{font-size:10px;color:var(--dim);margin-top:6px;max-height:66px;overflow:auto;white-space:pre}
-  footer{color:var(--dim);font-size:10.5px;margin-top:16px;text-align:center;letter-spacing:.1em}
-  footer b{color:var(--acc)}
+  body{margin:0;background:#fff;color:#111;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  main{max-width:620px;margin:0 auto;padding:48px 20px 90px}
+  h1{font-size:20px;font-weight:600;margin:0 0 4px;letter-spacing:-.01em}
+  .lead{color:#666;font-size:14px;margin:0 0 30px}
+  label{display:block;font-size:13px;color:#555;margin:18px 0 6px}
+  input,select,textarea{width:100%;font:inherit;font-size:14px;padding:8px 10px;border:1px solid #ddd;border-radius:6px;background:#fff;color:#111}
+  textarea{min-height:88px;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
+  input:focus,select:focus,textarea:focus{outline:2px solid #111;outline-offset:-1px;border-color:#111}
+  .row{display:flex;gap:10px}
+  .row>div{flex:1}
+  button{font:inherit;cursor:pointer;border-radius:6px}
+  .btn{width:100%;margin-top:22px;padding:11px;background:#111;color:#fff;border:1px solid #111;font-weight:500}
+  .btn:disabled{opacity:.45;cursor:default}
+  .btn.sm{width:auto;padding:6px 13px;font-size:13px;background:#fff;color:#111;border:1px solid #ddd;margin:0}
+  .btn.sm:hover{border-color:#bbb}
+  details{margin-top:30px;border-top:1px solid #eee;padding-top:16px}
+  summary{cursor:pointer;font-size:13px;color:#666;list-style:none;width:max-content}
+  summary::-webkit-details-marker{display:none}
+  summary::before{content:"+ ";color:#999}
+  details[open] summary::before{content:"− "}
+  .status{display:flex;justify-content:space-between;font-size:13px;color:#666;margin-top:26px;min-height:20px}
+  .prog{height:2px;background:#eee;margin-top:8px}
+  .prog>i{display:block;height:2px;width:0;background:#111;transition:width .2s}
+  .acts{display:flex;gap:8px;margin-top:16px}
+  .acts:empty{display:none}
+  #out{margin-top:24px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+  #out div{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid #f4f4f4}
+  #out .ok{color:#067647}
+  #out .no{color:#9a9a9a}
+  #out .er{color:#b42318}
+  .foot{margin-top:44px;font-size:12px;color:#aaa}
 </style>
 </head>
 <body>
-<div class="shell">
-  <header>
-    <div>
-      <h1>DISCORD <b>CHECKER</b></h1>
-      <div class="sub">usernames · invites · proxy client-side</div>
-    </div>
-    <div style="text-align:right">
-      <div class="pill" id="stPill"><span class="dot"></span>idle</div>
-      <div class="pill off" id="trPill" style="margin-top:5px">transport ?</div>
-    </div>
-  </header>
+<main>
+  <h1>Discord checker</h1>
+  <p class="lead">Pseudo et codes d'invitation. Tourne dans le navigateur, via tes propres proxies.</p>
 
-  <div class="grid">
-    <section class="panel">
-      <h2>Transport <span style="color:var(--dim);letter-spacing:0;text-transform:none" id="pCount">0 proxy</span></h2>
-      <label>Mode</label>
-      <div class="seg" id="modeSeg">
-        <button data-v="relay" class="act">relay + proxy</button>
-        <button data-v="relayplain">relay direct</button>
-        <button data-v="direct">direct</button>
-      </div>
-      <label>Relay URL</label>
-      <input id="relay" value="/relay">
-      <label>Relay token (auto)</label>
-      <input id="rtoken" placeholder="vide si non configuré">
-      <label>Proxies — un par ligne</label>
-      <textarea id="proxies" placeholder="socks5://user:pass@host:1080
-http://user:pass@host:8080
+  <label for="proxies">Proxies, un par ligne</label>
+  <textarea id="proxies" placeholder="socks5://user:pass@host:1080
 host:1080:user:pass"></textarea>
-      <div class="row" style="margin-top:8px">
-        <div>
-          <label>Rotation</label>
-          <select id="rot">
-            <option value="rr">round-robin</option>
-            <option value="rand">aléatoire</option>
-            <option value="one">sticky (1er)</option>
-          </select>
-        </div>
-        <div style="display:flex;align-items:flex-end"><button class="btn sm" id="testBtn" style="width:100%">tester</button></div>
-      </div>
-      <div class="ptest" id="ptest"></div>
-    </section>
 
-    <section class="panel">
-      <h2>Cible &amp; requêtes</h2>
-      <label>Cible</label>
-      <div class="seg" id="kindSeg">
-        <button data-v="user" class="act">usernames</button>
-        <button data-v="invite">invites / vanity</button>
-      </div>
-      <div class="row3" style="margin-top:8px">
-        <div><label>Conc.</label><input id="conc" type="number" min="1" max="200" value="50"></div>
-        <div><label>Timeout ms</label><input id="tmo" type="number" min="500" max="20000" value="5000"></div>
-        <div><label>Retries</label><input id="ret" type="number" min="0" max="8" value="3"></div>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <div><label>Backoff ms</label><input id="bo" type="number" min="50" max="10000" value="400"></div>
-        <div><label>Webhook</label><input id="wh" placeholder="https://discord.com/api/webhooks/..."></div>
-      </div>
-      <label style="margin-top:9px">Source</label>
-      <div class="seg" id="srcSeg">
-        <button data-v="gen" class="act">générer</button>
-        <button data-v="single">unique</button>
-        <button data-v="list">liste</button>
-      </div>
-      <div id="srcGen">
-        <div class="row3" style="margin-top:8px">
-          <div><label>Charset</label><select id="cs">
-            <option value="letters">lettres</option>
-            <option value="numbers">chiffres</option>
-            <option value="mixed">mixte</option>
-            <option value="all">tout</option>
-          </select></div>
-          <div><label>Longueur</label><input id="len" type="number" min="1" max="8" value="3"></div>
-          <div><label>Max</label><input id="cap" type="number" min="1" max="300000" value="50000"></div>
-        </div>
-      </div>
-      <div id="srcSingle" style="display:none"><label>Valeur</label><input id="singleVal" placeholder="pseudo ou code"></div>
-      <div id="srcList" style="display:none">
-        <label>Liste (collée)</label>
-        <textarea id="listVal" placeholder="une entrée par ligne"></textarea>
-        <label>ou fichier .txt</label>
-        <input id="fileVal" type="file" accept=".txt,text/plain">
-      </div>
-      <div class="hint" id="srcHint">Combos générés puis mélangés. Les points invalides sont filtrés.</div>
-    </section>
+  <div class="row">
+    <div>
+      <label for="kind">Type</label>
+      <select id="kind">
+        <option value="user">pseudos</option>
+        <option value="invite">invitations</option>
+      </select>
+    </div>
+    <div>
+      <label for="len">Longueur</label>
+      <input id="len" type="number" min="1" max="8" value="3">
+    </div>
+    <div>
+      <label for="cap">Nombre</label>
+      <input id="cap" type="number" min="1" max="300000" value="5000">
+    </div>
   </div>
 
-  <section class="panel" style="margin-top:12px">
-    <h2>Exécution <span id="liveInfo" style="color:var(--dim);letter-spacing:0;text-transform:none"></span></h2>
-    <div class="stats">
-      <div class="stat"><b id="sDone">0</b><span>traités</span></div>
-      <div class="stat ok"><b id="sFree">0</b><span>libres</span></div>
-      <div class="stat"><b id="sTaken">0</b><span>pris</span></div>
-      <div class="stat warn"><b id="sRet">0</b><span>retries</span></div>
-      <div class="stat bad"><b id="sErr">0</b><span>échecs</span></div>
-    </div>
-    <div class="bar"><i id="barFill"></i></div>
-    <div class="meta"><span id="mPct">0.0%</span><span id="mSpeed">0.0/s · eta --</span></div>
-    <div class="ctrl">
-      <button class="btn p" id="startBtn">▶ lancer</button>
-      <button class="btn" id="pauseBtn" disabled>pause</button>
-      <button class="btn stop" id="stopBtn" disabled>stop</button>
-    </div>
-    <div class="log" id="log"></div>
-  </section>
+  <button class="btn" id="start">Lancer</button>
 
-  <section class="panel" style="margin-top:12px">
-    <h2>Résultats <span id="rCount" style="color:var(--dim);letter-spacing:0;text-transform:none"></span></h2>
-    <div class="tabs" id="rTabs">
-      <button data-f="all" class="act">tous</button>
-      <button data-f="free">libres</button>
-      <button data-f="taken">pris</button>
-      <button data-f="err">échecs</button>
-    </div>
-    <div class="tw">
-      <table>
-        <thead><tr><th style="width:38%">entrée</th><th style="width:20%">statut</th><th>détail</th><th style="width:46px">ms</th></tr></thead>
-        <tbody id="rows"><tr><td colspan="4" style="color:var(--dim)">aucun résultat</td></tr></tbody>
-      </table>
-    </div>
-    <div class="res-ctrl">
-      <input id="search" placeholder="filtrer..." style="flex:1;min-width:130px">
-      <button class="btn sm" id="copyBtn">copier libres</button>
-      <button class="btn sm" id="dlBtn">exporter .txt</button>
-      <button class="btn sm" id="clrBtn">vider</button>
-    </div>
-    <div class="hint">Le relais tourne sur ce serveur : rien à configurer, colle juste tes proxies.</div>
-  </section>
+  <div class="status"><span id="left">prêt</span><span id="right"></span></div>
+  <div class="prog"><i id="bar"></i></div>
+  <div class="acts" id="acts"></div>
 
-  <footer>made by <b>bazilik</b> — 2026</footer>
-</div>
+  <div id="out"></div>
+
+  <details>
+    <summary>Options</summary>
+
+    <label for="relay">Relais</label>
+    <input id="relay" value="/relay">
+
+    <div class="row">
+      <div>
+        <label for="conc">Concurrence</label>
+        <input id="conc" type="number" min="1" max="200" value="40">
+      </div>
+      <div>
+        <label for="tmo">Timeout, ms</label>
+        <input id="tmo" type="number" min="500" max="20000" value="5000">
+      </div>
+      <div>
+        <label for="ret">Nouveaux essais</label>
+        <input id="ret" type="number" min="0" max="8" value="3">
+      </div>
+    </div>
+
+    <label for="rot">Rotation des proxies</label>
+    <select id="rot">
+      <option value="rr">à tour de rôle</option>
+      <option value="rand">aléatoire</option>
+      <option value="one">toujours le premier</option>
+    </select>
+
+    <label for="wh">Webhook Discord</label>
+    <input id="wh" placeholder="https://discord.com/api/webhooks/…">
+
+    <div class="acts">
+      <button class="btn sm" id="test">Tester les proxies</button>
+      <button class="btn sm" id="clear">Vider les résultats</button>
+    </div>
+    <div id="ptest" style="font-size:12px;color:#888;margin-top:12px;white-space:pre-wrap"></div>
+  </details>
+
+  <div class="acts" id="exports"></div>
+
+  <p class="foot">fait par bazilik</p>
+</main>
 <script src="app.js" defer></script>
 </body>
 </html>
