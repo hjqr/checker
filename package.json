@@ -1,0 +1,12 @@
+{
+  "name": "dc-checker",
+  "version": "1.0.0",
+  "private": true,
+  "author": "bazilik",
+  "type": "commonjs",
+  "scripts": { "start": "node server.js" },
+  "dependencies": {
+    "socks-proxy-agent": "^8.0.4",
+    "https-proxy-agent": "^7.0.5"
+  }
+}
