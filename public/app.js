@@ -28,47 +28,72 @@ const SETS = {
   }
 };
 
-const S = { relay:'/relay', conc:40, tmo:5000, ret:3, rot:'rr', wh:'', budget:0, rate:0, session:'' };
+const S = { relay:'/relay', conc:40, tmo:5000, ret:3, rot:'rr', wh:'', budget:0, rate:0 };
 const R = { run:false, paused:false, done:0, free:0, total:0, t0:0, throttle:0, rr:0, req:0, items:[], idx:0 };
 const found = [];
 let RELAY_TOKEN = '';
 let PL = [];
 let estItems = 0;
+let poolCount = 0;
 
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const esc = s => String(s).replace(/[&<>"']/g, c =>
   ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 
+const toLogin = () => { location.href = '/'; };
+
 /* ---------- réglages ---------- */
-function save() {
-  S.relay = $('#relay').value; S.conc = +$('#conc').value; S.tmo = +$('#tmo').value;
-  S.ret = +$('#ret').value; S.rot = $('#rot').value; S.wh = $('#wh').value;
-  S.budget = +$('#budget').value || 0;
-  try {
-    localStorage.setItem(KEY, JSON.stringify({
-      S,
-      kind: $('#kind').value, mode: $('#mode').value, len: $('#len').value,
-      cap: $('#cap').value, chars: $('#chars').value,
-      proxies: $('#proxies').value, words: $('#words').value
-    }));
-  } catch (e) {}
+function collect() {
+  const o = { conc:+$('#conc').value, tmo:+$('#tmo').value, ret:+$('#ret').value,
+    rot:$('#rot').value, wh:$('#wh').value, budget:+$('#budget').value || 0 };
+  return o;
 }
 
-function load() {
+let pushTimer;
+function pushConfig() {
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => {
+    fetch('/api/config', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(collect())
+    }).catch(() => {});
+  }, 1200);
+}
+
+function save() {
+  S.conc = +$('#conc').value; S.tmo = +$('#tmo').value; S.ret = +$('#ret').value;
+  S.rot = $('#rot').value; S.wh = $('#wh').value; S.budget = +$('#budget').value || 0;
+  try {
+    localStorage.setItem(KEY, JSON.stringify({
+      S, kind:$('#kind').value, mode:$('#mode').value, len:$('#len').value,
+      cap:$('#cap').value, chars:$('#chars').value, words:$('#words').value
+    }));
+  } catch (e) {}
+  pushConfig();
+}
+
+function apply(c) {
+  const set = (id, v) => { if (v !== undefined && v !== null) $('#' + id).value = v; };
+  set('conc', c.conc); set('tmo', c.tmo); set('ret', c.ret);
+  set('rot', c.rot); set('wh', c.wh); set('budget', c.budget);
+  set('kind', c.kind); set('mode', c.mode); set('len', c.len);
+  set('cap', c.cap); set('chars', c.chars);
+  S.conc = +$('#conc').value; S.tmo = +$('#tmo').value; S.ret = +$('#ret').value;
+  S.rot = $('#rot').value; S.wh = $('#wh').value; S.budget = +$('#budget').value || 0;
+}
+
+function loadLocal() {
   let j = {};
   try { j = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
-  if (j.S) Object.assign(S, j.S);
-  if (j.proxies) $('#proxies').value = j.proxies;
+  if (j.S) apply(j.S);
   if (j.words) $('#words').value = j.words;
   if (j.kind) $('#kind').value = j.kind;
   if (j.mode) $('#mode').value = j.mode;
   if (j.len) $('#len').value = j.len;
   if (j.cap) $('#cap').value = j.cap;
   if (j.chars) $('#chars').value = j.chars;
-  $('#relay').value = S.relay; $('#conc').value = S.conc; $('#tmo').value = S.tmo;
-  $('#ret').value = S.ret; $('#rot').value = S.rot; $('#wh').value = S.wh;
-  $('#budget').value = S.budget;
 }
 
 let saveTimer;
@@ -126,6 +151,7 @@ function parseProxies() {
     return s;
   }).filter(Boolean);
   R.rr = 0;
+  paint();
 }
 $('#proxies').addEventListener('input', parseProxies);
 
@@ -136,59 +162,27 @@ function nextProxy() {
   return PL[(R.rr++) % PL.length];
 }
 
-/* ---------- réveil ---------- */
-let awake = false, waking = null;
-
-async function wake() {
-  if (awake) return true;
-  if (waking) return waking;
-  waking = (async () => {
-    for (let i = 0; i < 25; i++) {
-      try {
-        const r = await fetch('/health', { signal: AbortSignal.timeout(8000) });
-        if (r.ok) { awake = true; return true; }
-      } catch {}
-      status(`réveil du serveur… ${i + 1}`);
-      await sleep(3000);
-    }
-    return false;
-  })();
-  return waking;
-}
-
 /* ---------- requête ---------- */
 async function call(url, method, body, depth = 0) {
-  if (!awake) await wake();
-  const proxy = nextProxy();
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), S.tmo + 2500);
   const headers = { 'content-type': 'application/json' };
   if (RELAY_TOKEN) headers['x-relay-token'] = RELAY_TOKEN;
-  if (S.session) headers['x-session'] = S.session;
   R.req++;
   try {
     const r = await fetch(S.relay, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ proxy, url, method, body, headers: HDR }),
+      body: JSON.stringify({ proxy: nextProxy(), url, method, body, headers: HDR }),
       signal: ac.signal
     });
-    awake = true;
-    if (r.status === 401) {
-      S.session = '';
-      status('session expirée, reconnecte-toi');
-      throw new Error('401');
-    }
+    if (r.status === 401) { toLogin(); throw new Error('401'); }
     if (!r.ok) throw new Error(r.status);
     const j = await r.json();
     if (j.error) throw new Error(j.error);
     return j;
   } catch (e) {
-    if (depth < 2 && !String(e.message).startsWith('401')) {
-      awake = false;
-      const ok = await wake();
-      if (ok) return call(url, method, body, depth + 1);
-    }
+    if (depth < 2 && !String(e.message).startsWith('401')) return call(url, method, body, depth + 1);
     throw e;
   } finally { clearTimeout(t); }
 }
@@ -394,6 +388,9 @@ function paint() {
     else $('#left').textContent = 'prêt';
   }
   $('#right').textContent = R.free ? `${R.free} libres` : '';
+  $('#poolhint').textContent = PL.length
+    ? `pool perso : ${PL.length}`
+    : `pool serveur : ${poolCount || 0}`;
 }
 
 async function worker(invite) {
@@ -424,7 +421,7 @@ async function worker(invite) {
 $('#start').onclick = async () => {
   if (R.run) return;
   parseProxies();
-  if (!PL.length) return status('ajoute au moins un proxy');
+  if (!PL.length && !poolCount) return status('aucun proxy disponible');
 
   const items = build();
   if (!items.length) {
@@ -478,7 +475,50 @@ function exports() {
   box.append(a, b);
 }
 
-/* ---------- liste importée ---------- */
+/* ---------- listes ---------- */
+async function refreshLists() {
+  try {
+    const r = await fetch('/api/wordlists');
+    if (!r.ok) return;
+    const j = await r.json();
+    const sel = $('#wlist');
+    sel.innerHTML = '<option value="">—</option>';
+    for (const it of j.items) {
+      const o = document.createElement('option');
+      o.value = it.id;
+      o.textContent = `${it.name} (${it.count})`;
+      sel.append(o);
+    }
+  } catch {}
+}
+
+$('#wlist').onchange = async e => {
+  const id = e.target.value;
+  if (!id) return;
+  try {
+    const r = await fetch('/api/wordlists/' + id);
+    if (!r.ok) return;
+    const j = await r.json();
+    $('#words').value = (j.lines || []).join('\n');
+    save();
+    renderEst();
+  } catch {}
+};
+
+$('#wsave').onclick = async () => {
+  const lines = $('#words').value.split('\n').map(s => s.trim()).filter(Boolean);
+  if (!lines.length) return status('liste vide');
+  const name = prompt('nom de la liste', 'liste');
+  if (!name) return;
+  await fetch('/api/wordlists', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name, lines })
+  }).catch(() => {});
+  refreshLists();
+};
+
+/* ---------- import ---------- */
 $('#wload').onclick = () => $('#wfile').click();
 $('#wfile').onchange = e => {
   const f = e.target.files[0];
@@ -495,7 +535,7 @@ $('#test').onclick = async () => {
   parseProxies();
   const box = $('#ptest');
   box.textContent = '';
-  if (!PL.length) { box.textContent = 'aucun proxy'; return; }
+  if (!PL.length) { box.textContent = 'aucun proxy perso'; return; }
   for (const p of PL.slice(0, 15)) {
     const label = p.replace(/\/\/[^@]*@/, '//***@');
     const ac = new AbortController();
@@ -515,69 +555,34 @@ $('#test').onclick = async () => {
 
 $('#clear').onclick = () => { $('#out').innerHTML = ''; $('#exports').innerHTML = ''; found.length = 0; };
 
-/* ---------- auth ---------- */
-async function initAuth() {
-  let cfg;
-  try { cfg = await (await fetch('/auth-config')).json(); } catch { return; }
-  if (!cfg.enabled) return;
-
-  const saved = localStorage.getItem('checker.session');
-  if (saved) {
-    const ok = await fetch('/session', { headers: { 'x-session': saved } })
-      .then(r => r.ok).catch(() => false);
-    if (ok) { S.session = saved; unlock(localStorage.getItem('checker.email') || ''); return; }
-    localStorage.removeItem('checker.session');
-  }
-
-  $('#gate').hidden = false;
-
-  const s = document.createElement('script');
-  s.src = 'https://accounts.google.com/gsi/client';
-  s.async = true;
-  s.onload = () => {
-    google.accounts.id.initialize({ client_id: cfg.clientId, callback: onCredential });
-    google.accounts.id.renderButton($('#gbtn'), {
-      theme: 'outline', size: 'large', text: 'signin_with', locale: 'fr'
-    });
-  };
-  document.head.append(s);
-}
-
-async function onCredential(resp) {
-  $('#gerr').textContent = '';
-  try {
-    const r = await fetch('/verify', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ credential: resp.credential })
-    });
-    const j = await r.json();
-    if (!r.ok) { $('#gerr').textContent = j.error || 'refusé'; return; }
-    S.session = j.session;
-    localStorage.setItem('checker.session', j.session);
-    localStorage.setItem('checker.email', j.email);
-    unlock(j.email);
-  } catch { $('#gerr').textContent = 'erreur réseau'; }
-}
-
-function unlock(email) {
-  $('#gate').hidden = true;
-  $('#who').hidden = false;
-  $('#wemail').textContent = email;
-}
-
 $('#logout').onclick = async () => {
-  await fetch('/logout', { headers: { 'x-session': S.session || '' } }).catch(() => {});
-  S.session = '';
-  localStorage.removeItem('checker.session');
-  localStorage.removeItem('checker.email');
-  location.reload();
+  await fetch('/api/logout', { method: 'POST' }).catch(() => {});
+  toLogin();
 };
 
 /* ---------- démarrage ---------- */
-load();
-parseProxies();
-if ($('#mode').value === 'custom' && !$('#chars').value) $('#chars').value = SETS[$('#kind').value].mixed;
-syncMode();
-fetch('/relay-token').then(r => r.text()).then(t => { RELAY_TOKEN = t.trim(); }).catch(() => {});
-initAuth();
+(async function boot() {
+  try {
+    const me = await fetch('/api/me');
+    if (me.status === 401) return toLogin();
+    const j = await me.json();
+    $('#wemail').textContent = j.email;
+    if (j.admin) $('#panelink').hidden = false;
+  } catch { return; }
+
+  loadLocal();
+  try {
+    const c = await (await fetch('/api/config')).json();
+    apply(c);
+  } catch {}
+  try {
+    const p = await (await fetch('/api/pool')).json();
+    poolCount = p.count || 0;
+  } catch {}
+
+  parseProxies();
+  if ($('#mode').value === 'custom' && !$('#chars').value) $('#chars').value = SETS[$('#kind').value].mixed;
+  syncMode();
+  refreshLists();
+  fetch('/relay-token').then(r => r.text()).then(t => { RELAY_TOKEN = t.trim(); }).catch(() => {});
+})();
