@@ -7,42 +7,70 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main class="wide">
-  <div id="who">
-    <span id="wemail"></span>
-    <nav>
-      <a href="/dashboard.html">checker</a>
-      <button class="btn sm" id="logout">déconnexion</button>
-    </nav>
-  </div>
+<button class="fab" id="fab" type="button" aria-label="menu">☰</button>
+<div class="backdrop" id="backdrop"></div>
 
-  <h1>Proxies</h1>
-  <p class="lead"><span id="pcount">…</span> en base. Un échec consécutif x5 sort le proxy du pool.</p>
+<aside class="rail" id="rail">
+  <div class="who"><span id="wemail">…</span></div>
 
-  <label for="bulk">Ajouter en masse</label>
-  <textarea id="bulk" placeholder="host:port:user:pass
-user:pass@host:port
-socks5://user:pass@host:1080"></textarea>
-  <div class="acts">
-    <button class="btn sm" id="add">Ajouter</button>
-    <button class="btn sm" id="testall">Tout tester</button>
-    <button class="btn sm" id="reload">Rafraîchir</button>
-  </div>
-  <p class="hint" id="msg"></p>
+  <p class="railhead">sections</p>
+  <button class="kbtn on" data-pane="proxies" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="6" cy="12" r="2.4"/><circle cx="18" cy="6" r="2.4"/><circle cx="18" cy="18" r="2.4"/><path d="M8.2 11l7.6-3.6M8.2 13l7.6 3.6"/></svg>
+    Proxies
+  </button>
+  <button class="kbtn" data-pane="users" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="8" r="3.4"/><path d="M2.5 20c1.3-3.4 3.9-5.1 6.5-5.1s5.2 1.7 6.5 5.1"/><path d="M16 5.5a3.4 3.4 0 0 1 0 6"/></svg>
+    Comptes
+  </button>
 
-  <table>
-    <thead><tr><th>proxy</th><th>état</th><th>échecs</th><th></th></tr></thead>
-    <tbody id="rows"></tbody>
-  </table>
+  <p class="railhead">outils</p>
+  <a class="kbtn" href="/dashboard.html">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 7l-5 5 5 5"/><path d="M4 12h11"/><path d="M12 4h7v16h-7"/></svg>
+    Checker
+  </a>
+  <button class="kbtn" id="logout" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M15 17l5-5-5-5"/><path d="M20 12H9"/><path d="M12 4H5v16h7"/></svg>
+    Déconnexion
+  </button>
 
-  <h1 style="margin-top:44px">Comptes</h1>
-  <table>
-    <thead><tr><th>e-mail</th><th>rôle</th><th>état</th><th>créé</th><th></th></tr></thead>
-    <tbody id="users"></tbody>
-  </table>
+  <p class="foot railfoot">fait par bazilik</p>
+</aside>
 
-  <p class="foot">fait par bazilik</p>
+<main class="shell wide">
+  <section class="pane on" id="pane-proxies">
+    <h1>Proxies</h1>
+    <p class="lead"><span id="pcount">…</span> en base. Un échec consécutif x5 sort le proxy du pool.</p>
+
+    <label for="bulk">Ajouter en masse</label>
+    <textarea id="bulk" placeholder="host:port:user:pass&#10;user:pass@host:port&#10;socks5://user:pass@host:1080"></textarea>
+    <div class="acts">
+      <button class="btn sm" id="add">Ajouter</button>
+      <button class="btn sm" id="testall">Tout tester</button>
+      <button class="btn sm" id="reload">Rafraîchir</button>
+    </div>
+    <p class="hint" id="msg"></p>
+
+    <table>
+      <thead><tr><th>proxy</th><th>état</th><th>échecs</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+
+  <section class="pane" id="pane-users">
+    <h1>Comptes</h1>
+    <p class="lead">Rôles et accès. Le premier compte créé est admin.</p>
+
+    <table>
+      <thead><tr><th>e-mail</th><th>via</th><th>rôle</th><th>état</th><th>créé</th><th></th></tr></thead>
+      <tbody id="users"></tbody>
+    </table>
+  </section>
 </main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="nav.js" defer></script>
 <script src="panel.js" defer></script>
 </body>
 </html>
