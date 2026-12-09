@@ -7,6 +7,7 @@
 <title>Discord checker</title>
 <style>
   *{box-sizing:border-box}
+  [hidden]{display:none!important}
   body{margin:0;background:#fff;color:#111;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
   main{max-width:620px;margin:0 auto;padding:48px 20px 90px}
   h1{font-size:20px;font-weight:600;margin:0 0 4px;letter-spacing:-.01em}
@@ -32,6 +33,7 @@
   .prog>i{display:block;height:2px;width:0;background:#111;transition:width .2s}
   .acts{display:flex;gap:8px;margin-top:16px}
   .acts:empty{display:none}
+  .hint{font-size:12px;color:#999;margin:6px 0 0;font-family:ui-monospace,Menlo,monospace;word-break:break-all}
   #out{margin-top:24px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
   #out div{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid #f4f4f4}
   #out .ok{color:#067647}
@@ -58,12 +60,48 @@ host:1080:user:pass"></textarea>
       </select>
     </div>
     <div>
+      <label for="mode">Mode</label>
+      <select id="mode">
+        <option value="single">valeur unique</option>
+        <option value="letters">lettres seules</option>
+        <option value="numbers">chiffres seuls</option>
+        <option value="mixed" selected>lettres + chiffres</option>
+        <option value="all">tout (points, tirets, soulignés)</option>
+        <option value="custom">jeu personnalisé…</option>
+        <option value="wordlist">liste importée</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="row" id="genrow">
+    <div>
       <label for="len">Longueur</label>
-      <input id="len" type="number" min="1" max="8" value="3">
+      <input id="len" type="number" min="2" max="8" value="3">
     </div>
     <div>
-      <label for="cap">Nombre</label>
+      <label for="cap">Nombre max</label>
       <input id="cap" type="number" min="1" max="300000" value="5000">
+    </div>
+  </div>
+
+  <div id="custombox" hidden>
+    <label for="chars">Caractères autorisés</label>
+    <input id="chars" spellcheck="false" autocomplete="off">
+    <p class="hint" id="charhint"></p>
+  </div>
+
+  <div id="singlebox" hidden>
+    <label for="single">Valeur</label>
+    <input id="single" spellcheck="false" autocomplete="off" placeholder="pseudo ou code d'invitation">
+  </div>
+
+  <div id="wordbox" hidden>
+    <label for="words">Liste, une entrée par ligne</label>
+    <textarea id="words" spellcheck="false" placeholder="une entrée par ligne"></textarea>
+    <div class="acts">
+      <button class="btn sm" id="wload">Charger un .txt</button>
+      <button class="btn sm" id="wdrop">Vider</button>
+      <input id="wfile" type="file" accept=".txt,text/plain" hidden>
     </div>
   </div>
 
