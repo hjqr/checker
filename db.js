@@ -22,6 +22,9 @@ db.settings({ ignoreUndefinedProperties: true });
 const U = 'users', SE = 'sessions', P = 'proxies', C = 'config', W = 'wordlists';
 const uid = e => crypto.createHash('sha1').update(String(e).toLowerCase()).digest('hex');
 
+/* ---------- auth ---------- */
+const verifyIdToken = t => admin.auth().verifyIdToken(t);
+
 /* ---------- users ---------- */
 const getUser = async email => {
   const d = await db.collection(U).doc(uid(email)).get();
@@ -32,9 +35,9 @@ const getUserById = async id => {
   return d.exists ? { id: d.id, ...d.data() } : null;
 };
 const countUsers = async () => (await db.collection(U).limit(1).get()).size;
-const createUser = (email, salt, hash, isAdmin) =>
+const createUser = (email, salt, hash, isAdmin, via) =>
   db.collection(U).doc(uid(email)).set({
-    email: String(email).toLowerCase(), salt, hash, admin: !!isAdmin,
+    email: String(email).toLowerCase(), salt, hash, admin: !!isAdmin, via: via || 'password',
     disabled: false, createdAt: Date.now(), lastLogin: 0
   });
 const touchUser = id => db.collection(U).doc(id).set({ lastLogin: Date.now() }, { merge: true });
@@ -157,6 +160,7 @@ const addList = async (email, name, lines) =>
 const delList = id => db.collection(W).doc(id).delete();
 
 module.exports = {
+  verifyIdToken,
   getUser, getUserById, countUsers, createUser, touchUser, setUser, listUsers,
   newSession, getSession, delSession, purgeSessions,
   listProxies, getProxy, addProxies, setProxy, delProxy, markProxy, pickProxy, countPool,
