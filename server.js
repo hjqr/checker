@@ -165,7 +165,7 @@ async function api(req, res, route, url) {
   if (req.method !== 'GET' && !sameOrigin(req)) return json(res, 403, { error: 'origine' });
 
   const user = await currentUser(req);
-  const p = route.split('/').filter(Boolean).slice(1);   // ['api', ...]
+  const p = route.split('/').filter(Boolean).slice(1);
   const m = req.method;
 
   /* --- public --- */
@@ -183,7 +183,7 @@ async function api(req, res, route, url) {
       if (limited('reg:' + ipOf(req), 5, 3600e3)) return json(res, 429, { error: 'trop de créations' });
       const first = (await db.countUsers()) === 0;
       const { salt, hash } = await hashPw(pw);
-      await db.createUser(email, salt, hash, first || ADMINS.includes(email));
+      await db.createUser(email, salt, hash, first || ADMINS.includes(email), 'password');
       const sid = await db.newSession(email, first || ADMINS.includes(email), TTL, ipOf(req));
       setCookie(res, 'sid', sid, TTL);
       json(res, 200, { ok: true });
@@ -203,6 +203,34 @@ async function api(req, res, route, url) {
       const u = await db.getUser(email);
       if (!(await checkPw(pw, u))) return json(res, 401, { error: 'identifiants incorrects' });
       if (u.disabled) return json(res, 403, { error: 'compte désactivé' });
+      await db.touchUser(u.id);
+      const sid = await db.newSession(email, u.admin, TTL, ipOf(req));
+      setCookie(res, 'sid', sid, TTL);
+      json(res, 200, { ok: true });
+    });
+  }
+
+  if (p[0] === 'google') {
+    if (m !== 'POST') return json(res, 405, {});
+    return body(res, req, 8e3, async raw => {
+      let d;
+      try { d = JSON.parse(raw); } catch { return json(res, 400, { error: 'json' }); }
+      if (limited('g:' + ipOf(req), 30, 900e3)) return json(res, 429, { error: 'trop de tentatives' });
+      let t;
+      try { t = await db.verifyIdToken(String(d.idToken || '')); }
+      catch { return json(res, 401, { error: 'jeton Google invalide' }); }
+      const email = String(t.email || '').trim().toLowerCase();
+      if (!email || t.email_verified !== true) return json(res, 403, { error: 'e-mail Google non vérifié' });
+
+      let u = await db.getUser(email);
+      if (u && u.disabled) return json(res, 403, { error: 'compte désactivé' });
+      if (!u) {
+        if (!ALLOW_REGISTER && (await db.countUsers()) > 0) return json(res, 403, { error: 'inscriptions fermées' });
+        const first = (await db.countUsers()) === 0;
+        await db.createUser(email, '', '', first || ADMINS.includes(email), 'google');
+        u = await db.getUser(email);
+      }
+      if (!u) return json(res, 500, { error: 'création impossible' });
       await db.touchUser(u.id);
       const sid = await db.newSession(email, u.admin, TTL, ipOf(req));
       setCookie(res, 'sid', sid, TTL);
@@ -409,6 +437,12 @@ http.createServer(async (req, res) => {
     if (route === '/health') return json(res, 200, { ok: true, up: Math.round((Date.now() - STARTED) / 1000) });
 
     if (route === '/api' || route.startsWith('/api/')) return api(req, res, route, url);
+
+    if (route === '/relay-token') {
+      if (!(await currentUser(req))) return json(res, 401, {});
+      res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
+      return res.end(RELAY_TOKEN);
+    }
 
     if (route === '/relay') {
       if (req.method !== 'POST') { res.writeHead(405, CORS); return res.end('POST uniquement'); }
