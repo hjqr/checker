@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Discord checker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <div id="who">
+    <span id="wemail">…</span>
+    <nav>
+      <a id="panelink" href="/panel.html" hidden>panel</a>
+      <button class="btn sm" id="logout">déconnexion</button>
+    </nav>
+  </div>
+
+  <h1>Discord checker</h1>
+  <p class="lead">Pseudo et codes d'invitation. Tourne dans le navigateur, via le pool de proxies du serveur.</p>
+
+  <label for="proxies">Proxies perso (optionnel, un par ligne)</label>
+  <textarea id="proxies" placeholder="vide = pool du serveur"></textarea>
+  <p class="hint" id="poolhint">pool : …</p>
+
+  <div class="row">
+    <div>
+      <label for="kind">Type</label>
+      <select id="kind">
+        <option value="user">pseudos</option>
+        <option value="invite">invitations</option>
+      </select>
+    </div>
+    <div>
+      <label for="mode">Mode</label>
+      <select id="mode">
+        <option value="single">valeur unique</option>
+        <option value="letters">lettres seules</option>
+        <option value="numbers">chiffres seuls</option>
+        <option value="mixed" selected>lettres + chiffres</option>
+        <option value="all">tout (points, tirets, soulignés)</option>
+        <option value="custom">jeu personnalisé…</option>
+        <option value="wordlist">liste importée</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="row" id="genrow">
+    <div>
+      <label for="len">Longueur</label>
+      <input id="len" type="number" min="2" max="8" value="3">
+    </div>
+    <div>
+      <label for="cap">Nombre max</label>
+      <input id="cap" type="number" min="1" max="300000" value="5000">
+    </div>
+  </div>
+
+  <div id="custombox" hidden>
+    <label for="chars">Caractères autorisés</label>
+    <input id="chars" spellcheck="false" autocomplete="off">
+    <p class="hint" id="charhint"></p>
+  </div>
+
+  <div id="singlebox" hidden>
+    <label for="single">Valeur</label>
+    <input id="single" spellcheck="false" autocomplete="off" placeholder="pseudo ou code d'invitation">
+  </div>
+
+  <div id="wordbox" hidden>
+    <div class="row">
+      <div>
+        <label for="wlist">Mes listes</label>
+        <select id="wlist"><option value="">—</option></select>
+      </div>
+      <div style="display:flex;align-items:flex-end">
+        <button class="btn sm" id="wsave" type="button">Enregistrer</button>
+      </div>
+    </div>
+    <label for="words">Liste, une entrée par ligne</label>
+    <textarea id="words" spellcheck="false" placeholder="une entrée par ligne"></textarea>
+    <div class="acts">
+      <button class="btn sm" id="wload">Charger un .txt</button>
+      <button class="btn sm" id="wdrop">Vider</button>
+      <input id="wfile" type="file" accept=".txt,text/plain" hidden>
+    </div>
+  </div>
+
+  <button class="btn" id="start">Lancer</button>
+
+  <div class="est" id="est" hidden>
+    <div><span>espace de noms</span><span id="estSpace">—</span></div>
+    <div><span>entrées retenues</span><span id="estItems">—</span></div>
+    <div><span>requêtes prévues</span><span id="estReq">—</span></div>
+    <div><span>débit</span><span id="estRate">—</span></div>
+    <div class="big"><span>durée estimée</span><span id="estEta">—</span></div>
+  </div>
+
+  <div class="status"><span id="left">prêt</span><span id="right"></span></div>
+  <div class="prog"><i id="bar"></i></div>
+  <div class="acts" id="acts"></div>
+
+  <div id="out"></div>
+
+  <details>
+    <summary>Options</summary>
+
+    <label for="relay">Relais</label>
+    <input id="relay" value="/relay">
+
+    <div class="row">
+      <div>
+        <label for="conc">Concurrence</label>
+        <input id="conc" type="number" min="1" max="200" value="40">
+      </div>
+      <div>
+        <label for="tmo">Timeout, ms</label>
+        <input id="tmo" type="number" min="500" max="20000" value="5000">
+      </div>
+      <div>
+        <label for="ret">Nouveaux essais</label>
+        <input id="ret" type="number" min="0" max="8" value="3">
+      </div>
+    </div>
+
+    <label for="budget">Budget de requêtes (0 = illimité)</label>
+    <input id="budget" type="number" min="0" value="0">
+
+    <label for="rot">Rotation des proxies</label>
+    <select id="rot">
+      <option value="rr">à tour de rôle</option>
+      <option value="rand">aléatoire</option>
+      <option value="one">toujours le premier</option>
+    </select>
+
+    <label for="wh">Webhook Discord</label>
+    <input id="wh" placeholder="https://discord.com/api/webhooks/…">
+
+    <div class="acts">
+      <button class="btn sm" id="test">Tester les proxies perso</button>
+      <button class="btn sm" id="clear">Vider les résultats</button>
+    </div>
+    <div id="ptest" style="font-size:12px;color:#888;margin-top:12px;white-space:pre-wrap"></div>
+  </details>
+
+  <div class="acts" id="exports"></div>
+
+  <p class="foot">fait par bazilik</p>
+</main>
+<script src="app.js" defer></script>
+</body>
+</html>
