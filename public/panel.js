@@ -5,6 +5,12 @@ const esc = s => String(s).replace(/[&<>"']/g, c =>
 const api = (u, o = {}) => fetch(u, { headers: { 'content-type': 'application/json' }, ...o });
 const day = t => t ? new Date(t).toLocaleDateString('fr-FR') : '—';
 
+document.querySelectorAll('[data-pane]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-pane]').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + b.dataset.pane));
+  if (innerWidth < 1000) document.body.classList.remove('nav-open');
+});
+
 async function loadProxies() {
   const r = await api('/api/proxies');
   if (r.status === 401) return location.href = '/';
@@ -30,6 +36,7 @@ async function loadUsers() {
   $('#users').innerHTML = items.map(u => `
     <tr data-id="${u.id}">
       <td class="mono">${esc(u.email)}</td>
+      <td><span class="tag">${u.via === 'google' ? 'google' : 'mdp'}</span></td>
       <td>${u.admin ? '<span class="tag ok">admin</span>' : 'membre'}</td>
       <td>${u.disabled ? '<span class="tag bad">bloqué</span>' : 'actif'}</td>
       <td class="n">${day(u.createdAt)}</td>
@@ -44,8 +51,7 @@ $('#rows').onclick = async e => {
   const b = e.target.closest('button');
   if (!b) return;
   const id = b.closest('tr').dataset.id;
-  const act = b.dataset.act;
-  if (act === 'del') await api('/api/proxies/' + id, { method: 'DELETE' });
+  if (b.dataset.act === 'del') await api('/api/proxies/' + id, { method: 'DELETE' });
   else await api('/api/proxies/' + id, { method: 'PATCH', body: JSON.stringify({ enabled: !b.classList.contains('on') }) });
   loadProxies();
 };
@@ -75,20 +81,17 @@ $('#testall').onclick = async () => {
   $('#msg').textContent = 'test en cours…';
   const r = await api('/api/proxies/test', { method: 'POST' });
   const j = await r.json().catch(() => ({}));
-  const ok = (j.out || []).filter(x => x[1]).length;
-  $('#msg').textContent = `${ok} ok / ${(j.out || []).length}`;
+  $('#msg').textContent = `${(j.out || []).filter(x => x[1]).length} ok / ${(j.out || []).length}`;
   loadProxies();
 };
 
 $('#reload').onclick = loadProxies;
-$('#logout').onclick = async () => { await api('/api/logout', { method: 'POST' }); location.href = '/'; };
 
 (async () => {
   const me = await fetch('/api/me');
   if (me.status === 401) return location.href = '/';
   const j = await me.json();
   if (!j.admin) return location.href = '/dashboard.html';
-  $('#wemail').textContent = j.email;
   loadProxies();
   loadUsers();
 })();
