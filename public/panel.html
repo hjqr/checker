@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel — Discord checker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wide">
+  <div id="who">
+    <span id="wemail"></span>
+    <nav>
+      <a href="/dashboard.html">checker</a>
+      <button class="btn sm" id="logout">déconnexion</button>
+    </nav>
+  </div>
+
+  <h1>Proxies</h1>
+  <p class="lead"><span id="pcount">…</span> en base. Un échec consécutif x5 sort le proxy du pool.</p>
+
+  <label for="bulk">Ajouter en masse</label>
+  <textarea id="bulk" placeholder="host:port:user:pass
+user:pass@host:port
+socks5://user:pass@host:1080"></textarea>
+  <div class="acts">
+    <button class="btn sm" id="add">Ajouter</button>
+    <button class="btn sm" id="testall">Tout tester</button>
+    <button class="btn sm" id="reload">Rafraîchir</button>
+  </div>
+  <p class="hint" id="msg"></p>
+
+  <table>
+    <thead><tr><th>proxy</th><th>état</th><th>échecs</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+
+  <h1 style="margin-top:44px">Comptes</h1>
+  <table>
+    <thead><tr><th>e-mail</th><th>rôle</th><th>état</th><th>créé</th><th></th></tr></thead>
+    <tbody id="users"></tbody>
+  </table>
+
+  <p class="foot">fait par bazilik</p>
+</main>
+<script src="panel.js" defer></script>
+</body>
+</html>
