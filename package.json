@@ -4,9 +4,15 @@
   "private": true,
   "author": "bazilik",
   "type": "commonjs",
-  "scripts": { "start": "node server.js" },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js"
+  },
   "dependencies": {
-    "socks-proxy-agent": "^8.0.4",
-    "https-proxy-agent": "^7.0.5"
+    "firebase-admin": "^13.4.0",
+    "https-proxy-agent": "^7.0.5",
+    "socks-proxy-agent": "^8.0.4"
   }
 }
