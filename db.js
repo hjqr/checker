@@ -1,12 +1,20 @@
 'use strict';
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const admin = require('firebase-admin');
 
-const RAW = process.env.FIREBASE_SERVICE_ACCOUNT || '';
-if (!RAW) { console.error('FIREBASE_SERVICE_ACCOUNT manquant'); process.exit(1); }
-try {
-  admin.initializeApp({ credential: admin.credential.cert(JSON.parse(Buffer.from(RAW, 'base64').toString('utf8'))) });
-} catch (e) { console.error('clé Firebase illisible: ' + e.message); process.exit(1); }
+function loadCred() {
+  const env = (process.env.FIREBASE_SERVICE_ACCOUNT || '').trim();
+  if (env) return JSON.parse(env.startsWith('{') ? env : Buffer.from(env, 'base64').toString('utf8'));
+  const f = process.env.FIREBASE_SERVICE_ACCOUNT_FILE || path.join(__dirname, 'serviceAccount.json');
+  if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, 'utf8'));
+  throw new Error('FIREBASE_SERVICE_ACCOUNT manquant');
+}
+
+let cred;
+try { cred = loadCred(); } catch (e) { console.error('clé Firebase illisible: ' + e.message); process.exit(1); }
+admin.initializeApp({ credential: admin.credential.cert(cred) });
 
 const db = admin.firestore();
 db.settings({ ignoreUndefinedProperties: true });
