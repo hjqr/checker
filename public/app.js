@@ -45,9 +45,8 @@ const toLogin = () => { location.href = '/'; };
 
 /* ---------- réglages ---------- */
 function collect() {
-  const o = { conc:+$('#conc').value, tmo:+$('#tmo').value, ret:+$('#ret').value,
+  return { conc:+$('#conc').value, tmo:+$('#tmo').value, ret:+$('#ret').value,
     rot:$('#rot').value, wh:$('#wh').value, budget:+$('#budget').value || 0 };
-  return o;
 }
 
 let pushTimer;
@@ -80,6 +79,7 @@ function apply(c) {
   set('rot', c.rot); set('wh', c.wh); set('budget', c.budget);
   set('kind', c.kind); set('mode', c.mode); set('len', c.len);
   set('cap', c.cap); set('chars', c.chars);
+  $('#kind').dispatchEvent(new Event('change', { bubbles: true }));
   S.conc = +$('#conc').value; S.tmo = +$('#tmo').value; S.ret = +$('#ret').value;
   S.rot = $('#rot').value; S.wh = $('#wh').value; S.budget = +$('#budget').value || 0;
 }
@@ -555,21 +555,8 @@ $('#test').onclick = async () => {
 
 $('#clear').onclick = () => { $('#out').innerHTML = ''; $('#exports').innerHTML = ''; found.length = 0; };
 
-$('#logout').onclick = async () => {
-  await fetch('/api/logout', { method: 'POST' }).catch(() => {});
-  toLogin();
-};
-
 /* ---------- démarrage ---------- */
 (async function boot() {
-  try {
-    const me = await fetch('/api/me');
-    if (me.status === 401) return toLogin();
-    const j = await me.json();
-    $('#wemail').textContent = j.email;
-    if (j.admin) $('#panelink').hidden = false;
-  } catch { return; }
-
   loadLocal();
   try {
     const c = await (await fetch('/api/config')).json();
@@ -584,5 +571,5 @@ $('#logout').onclick = async () => {
   if ($('#mode').value === 'custom' && !$('#chars').value) $('#chars').value = SETS[$('#kind').value].mixed;
   syncMode();
   refreshLists();
-  fetch('/relay-token').then(r => r.text()).then(t => { RELAY_TOKEN = t.trim(); }).catch(() => {});
+  fetch('/relay-token').then(r => r.ok ? r.text() : '').then(t => { RELAY_TOKEN = t.trim(); }).catch(() => {});
 })();
