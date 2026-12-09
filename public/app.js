@@ -28,18 +28,23 @@ const SETS = {
   }
 };
 
-const S = { relay:'/relay', conc:40, tmo:5000, ret:3, rot:'rr', wh:'' };
-const R = { run:false, paused:false, done:0, free:0, total:0, t0:0, throttle:0, rr:0, items:[], idx:0 };
+const S = { relay:'/relay', conc:40, tmo:5000, ret:3, rot:'rr', wh:'', budget:0, rate:0, session:'' };
+const R = { run:false, paused:false, done:0, free:0, total:0, t0:0, throttle:0, rr:0, req:0, items:[], idx:0 };
 const found = [];
 let RELAY_TOKEN = '';
 let PL = [];
+let estItems = 0;
+
+const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s).replace(/[&<>"']/g, c =>
+  ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 
 /* ---------- réglages ---------- */
-const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
-
 function save() {
   S.relay = $('#relay').value; S.conc = +$('#conc').value; S.tmo = +$('#tmo').value;
   S.ret = +$('#ret').value; S.rot = $('#rot').value; S.wh = $('#wh').value;
+  S.budget = +$('#budget').value || 0;
   try {
     localStorage.setItem(KEY, JSON.stringify({
       S,
@@ -63,13 +68,14 @@ function load() {
   if (j.chars) $('#chars').value = j.chars;
   $('#relay').value = S.relay; $('#conc').value = S.conc; $('#tmo').value = S.tmo;
   $('#ret').value = S.ret; $('#rot').value = S.rot; $('#wh').value = S.wh;
+  $('#budget').value = S.budget;
 }
 
 let saveTimer;
 const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(save, 350); };
 
-['relay','conc','tmo','ret','rot','wh','proxies','len','cap','chars','words']
-  .forEach(id => $('#' + id).addEventListener('input', saveSoon));
+['relay','conc','tmo','ret','rot','wh','proxies','len','cap','chars','words','budget']
+  .forEach(id => $('#' + id).addEventListener('input', () => { saveSoon(); scheduleEst(); }));
 ['kind','mode'].forEach(id => $('#' + id).addEventListener('change', save));
 
 /* ---------- modes ---------- */
@@ -90,10 +96,11 @@ function syncMode() {
   $('#wordbox').hidden = m !== 'wordlist';
   $('#custombox').hidden = m !== 'custom';
   $('#genrow').hidden = m === 'single' || m === 'wordlist';
-  $('#single').placeholder = invite ? 'code d\'invitation' : 'pseudo';
+  $('#single').placeholder = invite ? "code d'invitation" : 'pseudo';
   $('#charhint').textContent = invite
     ? 'autorisés : a-z A-Z 0-9 - _  (min. 2)'
     : 'autorisés : a-z 0-9 . _  (min. 2, pas de point aux extrémités)';
+  renderEst();
   paint();
 }
 
@@ -129,13 +136,36 @@ function nextProxy() {
   return PL[(R.rr++) % PL.length];
 }
 
+/* ---------- réveil ---------- */
+let awake = false, waking = null;
+
+async function wake() {
+  if (awake) return true;
+  if (waking) return waking;
+  waking = (async () => {
+    for (let i = 0; i < 25; i++) {
+      try {
+        const r = await fetch('/health', { signal: AbortSignal.timeout(8000) });
+        if (r.ok) { awake = true; return true; }
+      } catch {}
+      status(`réveil du serveur… ${i + 1}`);
+      await sleep(3000);
+    }
+    return false;
+  })();
+  return waking;
+}
+
 /* ---------- requête ---------- */
-async function call(url, method, body) {
+async function call(url, method, body, depth = 0) {
+  if (!awake) await wake();
   const proxy = nextProxy();
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), S.tmo + 2500);
   const headers = { 'content-type': 'application/json' };
   if (RELAY_TOKEN) headers['x-relay-token'] = RELAY_TOKEN;
+  if (S.session) headers['x-session'] = S.session;
+  R.req++;
   try {
     const r = await fetch(S.relay, {
       method: 'POST',
@@ -143,16 +173,27 @@ async function call(url, method, body) {
       body: JSON.stringify({ proxy, url, method, body, headers: HDR }),
       signal: ac.signal
     });
+    awake = true;
+    if (r.status === 401) {
+      S.session = '';
+      status('session expirée, reconnecte-toi');
+      throw new Error('401');
+    }
     if (!r.ok) throw new Error(r.status);
     const j = await r.json();
     if (j.error) throw new Error(j.error);
     return j;
+  } catch (e) {
+    if (depth < 2 && !String(e.message).startsWith('401')) {
+      awake = false;
+      const ok = await wake();
+      if (ok) return call(url, method, body, depth + 1);
+    }
+    throw e;
   } finally { clearTimeout(t); }
 }
 
 /* ---------- validation ---------- */
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
 function validName(n) {
   return n.length >= 2 && n.length <= 32 && !n.startsWith('.')
     && !n.endsWith('.') && !n.includes('..') && /^[a-z0-9._]+$/.test(n);
@@ -212,7 +253,7 @@ function build() {
     }
   } else {
     let g = 0;
-    while (out.length < cap && g++ < cap * 60) {
+    while (out.length < cap && g++ < cap * 25) {
       let n = '';
       for (let k = 0; k < len; k++) n += cs[Math.floor(Math.random() * cs.length)];
       if (!ok(n) || seen.has(n)) continue;
@@ -221,6 +262,56 @@ function build() {
     }
   }
   return shuffle(out);
+}
+
+/* ---------- estimation ---------- */
+const fmtInt = n => n.toLocaleString('fr-FR');
+const fmtDur = s => {
+  if (!isFinite(s) || s <= 0) return '—';
+  if (s >= 3600) return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
+  if (s >= 60) return `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
+  return `${Math.round(s)} s`;
+};
+
+let estTimer;
+function scheduleEst() {
+  if (R.run) return;
+  clearTimeout(estTimer);
+  estTimer = setTimeout(renderEst, 400);
+}
+
+function renderEst() {
+  const box = $('#est');
+  const mode = $('#mode').value;
+  if (mode === 'single') { box.hidden = true; return; }
+  box.hidden = false;
+
+  const invite = $('#kind').value === 'invite';
+  let space;
+  if (mode === 'wordlist') {
+    space = $('#words').value.split('\n').filter(l => l.trim() && !l.trim().startsWith('#')).length;
+  } else {
+    const cs = charset(invite, mode);
+    const len = clamp(+$('#len').value || 2, 2, 8);
+    space = cs.length ? Math.pow(cs.length, len) : 0;
+  }
+
+  estItems = build().length;
+  const req = Math.round(estItems * (1 + 0.25 * clamp(+$('#ret').value || 0, 0, 8)));
+  const measured = S.rate > 0;
+  const rate = measured ? S.rate : Math.max(1, (+$('#conc').value || 40) / 1.25);
+  const eta = req / rate;
+  const budget = +$('#budget').value || 0;
+  const over = budget > 0 && req > budget;
+
+  $('#estSpace').textContent = space ? (space > 1e12 ? space.toExponential(2) : fmtInt(space)) : '—';
+  $('#estItems').textContent = fmtInt(estItems);
+  $('#estReq').textContent = fmtInt(req) + (over ? ' — budget dépassé' : '');
+  $('#estReq').className = over ? 'warn' : '';
+  $('#estRate').textContent = rate.toFixed(1) + ' req/s' + (measured ? ' (mesuré)' : ' (théorique)');
+  $('#estEta').textContent = fmtDur(eta);
+  $('#estEta').className = eta > 3600 ? 'warn' : '';
+  paint();
 }
 
 /* ---------- vérification ---------- */
@@ -255,7 +346,9 @@ async function check(item, invite) {
           if ((r.data && r.data.code) === 10006 || m.includes('unknown')) return ['ok', 'libre'];
           return ['er', '404'];
         }
-        if (r.status === 200) return ['no', ((r.data && r.data.guild && r.data.guild.name) || 'pris').slice(0, 40)];
+        if (r.status === 200) {
+          return ['no', ((r.data && r.data.guild && r.data.guild.name) || 'pris').slice(0, 40)];
+        }
       } else {
         if (r.status === 200 && r.data && typeof r.data.taken === 'boolean') {
           return r.data.taken ? ['no', 'pris'] : ['ok', 'libre'];
@@ -275,8 +368,10 @@ async function check(item, invite) {
 }
 
 /* ---------- affichage ---------- */
-const esc = s => String(s).replace(/[&<>"']/g, c =>
-  ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+function status(t) {
+  $('#left').textContent = t;
+  $('#left').dataset.msg = '1';
+}
 
 function row(item, cls, detail) {
   const d = document.createElement('div');
@@ -289,13 +384,14 @@ function row(item, cls, detail) {
 function paint() {
   const pct = R.total ? R.done / R.total * 100 : 0;
   $('#bar').style.width = pct + '%';
-  if (!R.run) {
-    if (!$('#left').dataset.msg) {
-      const n = build().length;
-      $('#left').textContent = $('#mode').value === 'single'
-        ? (n ? 'valeur valide' : 'valeur invalide')
-        : `${n.toLocaleString('fr-FR')} entrée(s) à vérifier`;
-    }
+  if (R.run) {
+    const el = (Date.now() - R.t0) / 1000;
+    if (el > 2) S.rate = R.req / el;
+    $('#left').textContent = `${R.done} / ${R.total}`;
+  } else if (!$('#left').dataset.msg) {
+    if ($('#mode').value === 'single') $('#left').textContent = estItems ? 'valeur valide' : 'valeur invalide';
+    else if (estItems) $('#left').textContent = `${fmtInt(estItems)} entrée(s) prête(s)`;
+    else $('#left').textContent = 'prêt';
   }
   $('#right').textContent = R.free ? `${R.free} libres` : '';
 }
@@ -308,6 +404,7 @@ async function worker(invite) {
     const item = R.items[i];
     const [cls, detail] = await check(item, invite);
     R.done++;
+    if (S.budget && R.req >= S.budget) R.run = false;
     if (cls === 'ok') {
       R.free++;
       found.push(item);
@@ -327,24 +424,24 @@ async function worker(invite) {
 $('#start').onclick = async () => {
   if (R.run) return;
   parseProxies();
-  if (!PL.length) { $('#left').dataset.msg = '1'; $('#left').textContent = 'ajoute au moins un proxy'; return; }
+  if (!PL.length) return status('ajoute au moins un proxy');
 
   const items = build();
   if (!items.length) {
-    $('#left').dataset.msg = '1';
-    $('#left').textContent = $('#mode').value === 'single'
-      ? 'valeur invalide' : 'aucune entrée valide';
-    return;
+    return status($('#mode').value === 'single' ? 'valeur invalide' : 'aucune entrée valide');
   }
 
   delete $('#left').dataset.msg;
-  R.run = true; R.paused = false; R.done = R.free = R.idx = 0;
+  R.run = true; R.paused = false; R.done = R.free = R.idx = R.req = 0;
   R.total = items.length; R.items = items; R.throttle = 0; R.rr = 0; R.t0 = Date.now();
   found.length = 0;
   $('#out').innerHTML = '';
   $('#acts').innerHTML = '<button class="btn sm" id="pause">Pause</button><button class="btn sm" id="stop">Arrêter</button>';
   $('#start').disabled = true;
-  $('#pause').onclick = () => { R.paused = !R.paused; $('#pause').textContent = R.paused ? 'Reprendre' : 'Pause'; };
+  $('#pause').onclick = () => {
+    R.paused = !R.paused;
+    $('#pause').textContent = R.paused ? 'Reprendre' : 'Pause';
+  };
   $('#stop').onclick = () => { R.run = false; };
   paint();
 
@@ -354,8 +451,8 @@ $('#start').onclick = async () => {
   R.run = false; R.paused = false;
   $('#start').disabled = false;
   $('#acts').innerHTML = '';
-  $('#left').dataset.msg = '1';
-  $('#left').textContent = `terminé, ${R.free} libre(s) sur ${R.total}`;
+  save();
+  status(`terminé, ${R.free} libre(s) sur ${R.total}`);
   paint();
   exports();
 };
@@ -387,11 +484,11 @@ $('#wfile').onchange = e => {
   const f = e.target.files[0];
   if (!f) return;
   const r = new FileReader();
-  r.onload = () => { $('#words').value = String(r.result); save(); paint(); };
+  r.onload = () => { $('#words').value = String(r.result); save(); renderEst(); };
   r.readAsText(f);
   e.target.value = '';
 };
-$('#wdrop').onclick = () => { $('#words').value = ''; save(); paint(); };
+$('#wdrop').onclick = () => { $('#words').value = ''; save(); renderEst(); };
 
 /* ---------- outils ---------- */
 $('#test').onclick = async () => {
@@ -418,9 +515,69 @@ $('#test').onclick = async () => {
 
 $('#clear').onclick = () => { $('#out').innerHTML = ''; $('#exports').innerHTML = ''; found.length = 0; };
 
+/* ---------- auth ---------- */
+async function initAuth() {
+  let cfg;
+  try { cfg = await (await fetch('/auth-config')).json(); } catch { return; }
+  if (!cfg.enabled) return;
+
+  const saved = localStorage.getItem('checker.session');
+  if (saved) {
+    const ok = await fetch('/session', { headers: { 'x-session': saved } })
+      .then(r => r.ok).catch(() => false);
+    if (ok) { S.session = saved; unlock(localStorage.getItem('checker.email') || ''); return; }
+    localStorage.removeItem('checker.session');
+  }
+
+  $('#gate').hidden = false;
+
+  const s = document.createElement('script');
+  s.src = 'https://accounts.google.com/gsi/client';
+  s.async = true;
+  s.onload = () => {
+    google.accounts.id.initialize({ client_id: cfg.clientId, callback: onCredential });
+    google.accounts.id.renderButton($('#gbtn'), {
+      theme: 'outline', size: 'large', text: 'signin_with', locale: 'fr'
+    });
+  };
+  document.head.append(s);
+}
+
+async function onCredential(resp) {
+  $('#gerr').textContent = '';
+  try {
+    const r = await fetch('/verify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ credential: resp.credential })
+    });
+    const j = await r.json();
+    if (!r.ok) { $('#gerr').textContent = j.error || 'refusé'; return; }
+    S.session = j.session;
+    localStorage.setItem('checker.session', j.session);
+    localStorage.setItem('checker.email', j.email);
+    unlock(j.email);
+  } catch { $('#gerr').textContent = 'erreur réseau'; }
+}
+
+function unlock(email) {
+  $('#gate').hidden = true;
+  $('#who').hidden = false;
+  $('#wemail').textContent = email;
+}
+
+$('#logout').onclick = async () => {
+  await fetch('/logout', { headers: { 'x-session': S.session || '' } }).catch(() => {});
+  S.session = '';
+  localStorage.removeItem('checker.session');
+  localStorage.removeItem('checker.email');
+  location.reload();
+};
+
+/* ---------- démarrage ---------- */
 load();
 parseProxies();
 if ($('#mode').value === 'custom' && !$('#chars').value) $('#chars').value = SETS[$('#kind').value].mixed;
 syncMode();
-
 fetch('/relay-token').then(r => r.text()).then(t => { RELAY_TOKEN = t.trim(); }).catch(() => {});
+initAuth();
